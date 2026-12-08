@@ -1,6 +1,6 @@
 # مصروفات مجمع ابن تيمية — الواجهة
 
-الرابط: https://aboyehia15-droid.github.io/masrofat/
+الرابط: https://masrofat-ibntaymiyah.pages.dev/
 
 هذا المستودع فيه واجهة البرنامج. كود الخادم (Apps Script) موجود في مستودع goto داخل `masrofat/server`، ومنه يجلب الخادم تحديثاته تلقائياً.
 
