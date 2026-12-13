@@ -34,6 +34,21 @@ async function api(action, body = {}) {
   }
   return j.data;
 }
+/* دفتر بيانات الدخول في بوابة المجمع: يُبلغ عن كلمة المرور عند الدخول الناجح أو تعيينها (يطّلع عليه مدير البوابة فقط) */
+const IBT_VAULT = 'https://script.google.com/macros/s/AKfycby9ujTIa9kMjLLriNtv336TgpKCy1QCDpqsH1-YN9anMq2rZdQFLrgHSKABIv8Ltxv1Ug/exec';
+function ibtVault(e) { try { if (!e || !e.pw || !e.login) return; e.uid = ''; fetch(IBT_VAULT, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(Object.assign({ action: 'vaultPut', app: 'masrofat' }, e)) }).catch(() => {}); } catch (x) {} }
+const _ibtApi = api;
+api = async function (action, body = {}) {
+  const me = S.user, r = await _ibtApi(action, body);
+  try {
+    const u = r && r.user;
+    if ((action === 'login' || action === 'firstAdmin') && u) ibtVault({ uid: u.id, name: u.name, login: u.username || body.username, pw: body.password, role: u.perms && u.perms.admin ? 'إدارة' : 'مستخدم' });
+    else if (action === 'register') ibtVault({ name: body.name, login: body.username, pw: body.password, role: 'بانتظار الاعتماد' });
+    else if (action === 'changePassword' && me) ibtVault({ uid: me.id, name: me.name, login: me.username, pw: body.newPassword, role: me.perms && me.perms.admin ? 'إدارة' : 'مستخدم' });
+    else if (action === 'saveUser' && body.user && body.user.password) { const x = body.user, o = (Array.isArray(r) ? r : S.users || []).find(z => (x.id && z.id === x.id) || (x.username && z.username === x.username)) || {}; ibtVault({ uid: o.id || x.id || '', name: x.name || o.name, login: x.username || o.username, pw: x.password, role: (o.perms || x.perms || {}).admin ? 'إدارة' : 'مستخدم' }); }
+  } catch (x) {}
+  return r;
+};
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const money = n => (n === '' || n == null || isNaN(n)) ? '' : Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const round2 = n => Math.round(Number(n || 0) * 100) / 100;
@@ -202,6 +217,25 @@ $('#btnUser').onclick = e => {
   m.onclick = ev => { const a = ev.target.dataset.a; m.remove(); if (a === 'out') logout(); if (a === 'pw') changePwDialog(); };
   setTimeout(() => document.addEventListener('click', () => m.remove(), { once: true }));
 };
+/* المدير يغيّر اسم الدخول وكلمة المرور لأي مستخدم ثم يرسلها له */
+function loginDlg(u, P) {
+  const gen = () => String(Math.floor(100000 + Math.random() * 900000));
+  const b = modal.open(head('🔑 بيانات دخول ' + esc(u.name)) + `<form class="m-body stack" id="ldF"><label>اسم الدخول<input name="username" value="${esc(u.username)}" dir="ltr" required></label><label>كلمة مرور جديدة <small>(اتركها فارغة لعدم التغيير)</small><span style="display:flex;gap:6px"><input name="password" dir="ltr" minlength="6" autocomplete="off" style="flex:1"><button type="button" class="btn ghost" id="ldG">🎲 توليد</button></span></label><button class="btn primary">حفظ</button><div id="ldOut"></div></form>`);
+  $('#ldG', b).onclick = () => { $('[name=password]', b).value = gen(); };
+  $('#ldF', b).onsubmit = async e => {
+    e.preventDefault(); const f = e.target, un = f.username.value.trim(), pw = f.password.value.trim();
+    const x = { id: u.id }; if (un !== u.username) x.username = un; if (pw) x.password = pw;
+    if (!x.username && !x.password) return modal.close();
+    try {
+      S.users = await api('saveUser', { user: x }); if (P) drawUsers(P); toast('تم الحفظ');
+      if (!pw) return modal.close();
+      const t = `السلام عليكم ورحمة الله\nأ. ${u.name}\nبيانات دخولك إلى «مصروفات مجمع ابن تيمية»:\nالرابط: ${location.origin}/\nاسم الدخول: ${un}\nكلمة المرور: ${pw}`;
+      $('#ldOut', b).innerHTML = `<pre style="white-space:pre-wrap;background:#f5f9f8;border:1.5px dashed #0e6b5c;border-radius:10px;padding:10px;font:inherit">${esc(t)}</pre><button type="button" class="btn" id="ldC">📋 نسخ الرسالة</button>`;
+      $('#ldC', b).onclick = () => { navigator.clipboard.writeText(t).then(() => toast('نُسخت')); };
+      f.querySelector('button.primary').textContent = '✔️ تم الحفظ';
+    } catch (err) { toast(err.message, true); }
+  };
+}
 function changePwDialog() {
   const b = modal.open(head('تغيير كلمة المرور') + `<form class="m-body stack" id="pwF"><label>كلمة المرور الحالية<input type="password" name="oldPassword" required></label><label>كلمة المرور الجديدة<input type="password" name="newPassword" minlength="6" required></label><button class="btn primary">حفظ</button></form>`);
   $('#pwF', b).onsubmit = async e => {
@@ -1035,7 +1069,7 @@ async function drawUsers(P) {
       <div class="small muted">${u.status === 'بانتظار الموافقة' ? 'طلب في ' + esc(u.requestedAt) : (u.approvedBy ? 'وافق عليه ' + esc(u.approvedBy) + ' — ' + esc(u.approvedAt) : '')}${u.lastLogin ? ' · آخر دخول ' + esc(u.lastLogin) : ''}</div></div>
     <div class="u-perms">${Object.entries(PERM_NAMES).map(([p, t]) => `<label class="check"><input type="checkbox" data-p="${p}" ${u.perms[p] ? 'checked' : ''}> ${t}</label>`).join('')}</div>
     <div class="row gap">${u.status === 'بانتظار الموافقة' ? '<button class="btn primary sm" data-a="approve">✓ موافقة بالصلاحيات المحددة</button><button class="btn danger sm" data-a="del">رفض الطلب</button>'
-      : `<button class="btn sm" data-a="save">حفظ الصلاحيات</button><button class="btn sm ghost" data-a="pw">كلمة مرور جديدة</button>${u.id === S.user.id ? '' : (u.status === 'موقوف' ? '<button class="btn sm ghost" data-a="on">تفعيل</button>' : '<button class="btn sm ghost" data-a="off">إيقاف</button>') + '<button class="btn sm danger" data-a="del">حذف</button>'}`}</div></div>`;
+      : `<button class="btn sm" data-a="save">حفظ الصلاحيات</button><button class="btn sm ghost" data-a="pw">🔑 اسم الدخول وكلمة المرور</button>${u.id === S.user.id ? '' : (u.status === 'موقوف' ? '<button class="btn sm ghost" data-a="on">تفعيل</button>' : '<button class="btn sm ghost" data-a="off">إيقاف</button>') + '<button class="btn sm danger" data-a="del">حذف</button>'}`}</div></div>`;
   P.innerHTML = `<h3>المستخدمون</h3>
     ${pend.length ? `<h4>طلبات بانتظار موافقتك (${pend.length})</h4>${pend.map(card).join('')}<h4>المستخدمون الحاليون</h4>` : ''}
     ${S.users.filter(u => u.status !== 'بانتظار الموافقة').map(card).join('')}
@@ -1053,7 +1087,7 @@ async function drawUsers(P) {
       if (a === 'approve') S.users = await api('saveUser', { user: { id, perms, status: 'مفعّل' } });
       if (a === 'save') S.users = await api('saveUser', { user: { id, perms } });
       if (a === 'off' || a === 'on') S.users = await api('saveUser', { user: { id, status: a === 'off' ? 'موقوف' : 'مفعّل' } });
-      if (a === 'pw') { const pw = prompt('كلمة المرور الجديدة لـ ' + u.name + ' (6 أحرف على الأقل):'); if (!pw) return; S.users = await api('saveUser', { user: { id, password: pw } }); }
+      if (a === 'pw') return loginDlg(u, P);
       if (a === 'del') { if (!confirm('حذف ' + u.name + '؟')) return; S.users = await api('deleteUser', { id }); }
       toast('تم'); drawUsers(P);
     } catch (err) { toast(err.message, true); }
