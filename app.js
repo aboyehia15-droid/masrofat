@@ -42,7 +42,7 @@ api = async function (action, body = {}) {
   const me = S.user, r = await _ibtApi(action, body);
   try {
     const u = r && r.user;
-    if ((action === 'login' || action === 'firstAdmin') && u) ibtVault({ uid: u.id, name: u.name, login: u.username || body.username, pw: body.password, role: u.perms && u.perms.admin ? 'إدارة' : 'مستخدم' });
+    if ((action === 'login' || action === 'firstAdmin' || (action === 'portalLogin' && !body.ticket)) && u) ibtVault({ uid: u.id, name: u.name, login: u.username || body.username, pw: body.password, role: u.perms && u.perms.admin ? 'إدارة' : 'مستخدم' });
     else if (action === 'register') ibtVault({ name: body.name, login: body.username, pw: body.password, role: 'بانتظار الاعتماد' });
     else if (action === 'changePassword' && me) ibtVault({ uid: me.id, name: me.name, login: me.username, pw: body.newPassword, role: me.perms && me.perms.admin ? 'إدارة' : 'مستخدم' });
     else if (action === 'saveUser' && body.user && body.user.password) { const x = body.user, o = (Array.isArray(r) ? r : S.users || []).find(z => (x.id && z.id === x.id) || (x.username && z.username === x.username)) || {}; ibtVault({ uid: o.id || x.id || '', name: x.name || o.name, login: x.username || o.username, pw: x.password, role: (o.perms || x.perms || {}).admin ? 'إدارة' : 'مستخدم' }); }
@@ -149,6 +149,11 @@ async function start() {
   try { S.boot = await api('boot'); } catch (e) { return showAuth('apiForm', 'تعذّر الاتصال بالخادم: ' + e.message); }
   applyBrand();
   if (S.boot.needsSetup) return showAuth('firstForm');
+  const tk = /[#&]ibt=([A-Za-z0-9]{20,80})/.exec(location.hash || ''); // الدخول من بوابة المجمع مباشرة
+  if (tk) {
+    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+    try { return signedIn(await api('portalLogin', { ticket: tk[1] })); } catch (e) { if (!S.token) return showAuth('loginForm', e.message); }
+  }
   if (!S.token) return showAuth('loginForm');
   try { S.user = await api('me'); localStorage.setItem(LS.user, JSON.stringify(S.user)); } catch (e) { return showAuth('loginForm', e.message); }
   enterApp();
@@ -168,7 +173,7 @@ function onAuthSubmit(form, action, after) {
 $('#apiForm').addEventListener('submit', e => { e.preventDefault(); const u = e.target.url.value.trim(); if (!/^https:\/\/script\.google\.com\/.+\/exec/.test(u)) { $('#authMsg').textContent = 'الرابط يجب أن يبدأ بـ https://script.google.com وينتهي بـ /exec'; return; } localStorage.setItem(LS.api, u); start(); });
 const signedIn = r => { S.token = r.token; S.user = r.user; localStorage.setItem(LS.token, r.token); localStorage.setItem(LS.user, JSON.stringify(r.user)); enterApp(); };
 onAuthSubmit('#firstForm', 'firstAdmin', signedIn);
-onAuthSubmit('#loginForm', 'login', signedIn);
+onAuthSubmit('#loginForm', 'portalLogin', signedIn); // نفس بيانات بوابة المجمع (والبيانات السابقة ما زالت تعمل)
 onAuthSubmit('#registerForm', 'register', (r, f) => { f.reset(); showAuth('loginForm'); $('#authMsg').style.color = 'var(--green)'; $('#authMsg').textContent = r.msg; });
 $('#toRegister').onclick = () => showAuth('registerForm');
 $('#toLogin').onclick = () => showAuth('loginForm');

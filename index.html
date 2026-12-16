@@ -37,7 +37,8 @@
     </form>
 
     <form id="loginForm" class="stack" hidden>
-      <label>اسم الدخول<input name="username" dir="ltr" required autocomplete="username"></label>
+      <p class="muted" style="margin:0">🏠 ادخل بنفس اسم المستخدم وكلمة المرور التي تدخل بها بوابة المجمع.</p>
+      <label>اسم المستخدم<input name="username" dir="ltr" required autocomplete="username"></label>
       <label>كلمة المرور<input name="password" type="password" required autocomplete="current-password"></label>
       <button class="btn primary">دخول</button>
       <button type="button" class="link" id="toRegister">ليس لديك حساب؟ اطلب حساباً جديداً</button>
@@ -207,7 +208,7 @@
 <!-- الكشف المطبوع -->
 <div id="printArea"></div>
 
-<script src="app.js?v=11"></script>
+<script src="app.js?v=12"></script>
 <!-- زر العين: يُظهر/يُخفي كلمة المرور في كل خانة كلمة مرور (بما فيها التي تظهر لاحقاً) -->
 <style id="pw-eye-css">
 .pw-eye-wrap{position:relative;display:inline-block;max-width:100%;vertical-align:middle}
